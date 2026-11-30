@@ -668,15 +668,17 @@ def verify_download_identity(app, auth_mode, expected_bot_id=None):
 def sanitize_media_filename(value):
     if value is None:
         return "unknown"
-    normalized = unicodedata.normalize("NFC", str(value))
     without_bidi = "".join(
-        character for character in normalized if character not in BIDI_CONTROL_CHARACTERS
+        character for character in str(value) if character not in BIDI_CONTROL_CHARACTERS
     ).strip()
+    normalized = unicodedata.normalize("NFC", without_bidi)
     safe = "".join(
         character
-        if (character.isalnum() or unicodedata.category(character) == "Mn" or character in ("-", "_", "."))
+        if character.isalnum()
+        or unicodedata.category(character) == "Mn"
+        or character in ("-", "_", ".")
         else "_"
-        for character in without_bidi
+        for character in normalized
     )
     return safe or "unknown"
 
