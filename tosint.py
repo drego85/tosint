@@ -8,7 +8,6 @@ import sys
 import hashlib
 import sqlite3
 import unicodedata
-import re
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +18,12 @@ KURIGRAM_SESSION_VERSION = 7
 MEDIA_FILENAME_MAX_BYTES = 255
 DOWNLOADABLE_MEDIA_TYPES = frozenset({
     "photo", "video", "document", "audio", "voice", "video_note",
+})
+BIDI_CONTROL_CHARACTERS = frozenset({
+    "\u061c",
+    "\u200e", "\u200f",
+    "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+    "\u2066", "\u2067", "\u2068", "\u2069",
 })
 
 
@@ -485,12 +490,7 @@ def message_to_text(message, downloaded_file=None):
 def sanitize_path_segment(value):
     if value is None:
         return "unknown"
-    norm = unicodedata.normalize("NFC", str(value).strip())
-    norm = re.sub(r"[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]", "", norm)
-    safe = "".join(
-        ch if (ch.isalnum() or unicodedata.category(ch) == "Mn" or ch in ("-", "_", ".")) else "_"
-        for ch in norm
-    )
+    safe = "".join(ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in str(value).strip())
     return safe or "unknown"
 
 
@@ -641,9 +641,6 @@ def open_download_client(
         app.stop()
 
 
-_DEFAULT_OPEN_DOWNLOAD_CLIENT = open_download_client
-
-
 def verify_download_identity(app, auth_mode, expected_bot_id=None):
     # Client.start() populates me from Telegram, including for saved sessions.
     identity = app.me
@@ -668,12 +665,28 @@ def verify_download_identity(app, auth_mode, expected_bot_id=None):
     return identity
 
 
+def sanitize_media_filename(value):
+    if value is None:
+        return "unknown"
+    normalized = unicodedata.normalize("NFC", str(value))
+    without_bidi = "".join(
+        character for character in normalized if character not in BIDI_CONTROL_CHARACTERS
+    ).strip()
+    safe = "".join(
+        character
+        if (character.isalnum() or unicodedata.category(character) == "Mn" or character in ("-", "_", "."))
+        else "_"
+        for character in without_bidi
+    )
+    return safe or "unknown"
+
+
 def infer_media_extension(message):
     # Prefer original file extension when Telegram provides a file name.
     for attr in ("document", "audio", "video", "animation"):
         media_obj = getattr(message, attr, None)
         if media_obj and getattr(media_obj, "file_name", None):
-            _, ext = os.path.splitext(media_obj.file_name)
+            _, ext = os.path.splitext(sanitize_media_filename(media_obj.file_name))
             if ext:
                 return ext
         if media_obj and getattr(media_obj, "mime_type", None):
@@ -727,7 +740,7 @@ def media_filename_limit(media_dir):
 
 def build_unique_media_target(message, media_dir):
     original_name = infer_media_filename(message)
-    base_name = sanitize_path_segment(original_name)
+    base_name = sanitize_media_filename(original_name)
     stem, ext = os.path.splitext(base_name)
     if not ext:
         ext = infer_media_extension(message) or ""
@@ -1054,12 +1067,9 @@ def download_chat_content(
         from pyrogram import Client
         from pyrogram.errors import SessionRevoked
     except ImportError as error:
-        if open_download_client is _DEFAULT_OPEN_DOWNLOAD_CLIENT:
-            raise RuntimeError(
-                "Kurigram is not installed. Run: python -m pip install -r requirements.txt"
-            ) from error
-        Client = None
-        SessionRevoked = Exception
+        raise RuntimeError(
+            "Kurigram is not installed. Run: python -m pip install -r requirements.txt"
+        ) from error
 
     check_session_format(session_name)
     session_dir = os.path.dirname(session_name)

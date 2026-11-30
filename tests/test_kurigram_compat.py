@@ -12,17 +12,13 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
-try:
-    import pyrogram
-    from pyrogram import Client, enums, raw, types, utils
-    from pyrogram.crypto import aes
-except ImportError:
-    pyrogram = None
+import pyrogram
+from pyrogram import Client, enums, raw, types, utils
+from pyrogram.crypto import aes
 
 import tosint
 
 
-@unittest.skipIf(pyrogram is None, "kurigram not installed")
 class KurigramCompatibilityTests(unittest.TestCase):
     def test_kurigram_owns_the_namespace_without_conflicting_distributions(self):
         self.assertEqual(pyrogram.__version__, version("kurigram"))
@@ -165,7 +161,6 @@ class KurigramCompatibilityTests(unittest.TestCase):
         self.assertFalse(inspect.signature(Client.start).parameters["use_qr"].default)
 
 
-@unittest.skipIf(pyrogram is None, "kurigram not installed")
 class KurigramSessionFormatTests(unittest.TestCase):
     def test_default_paths_are_separate_from_old_pyrofork_paths(self):
         for mode in ("bot", "user"):

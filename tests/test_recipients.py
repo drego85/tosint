@@ -7,14 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-try:
-    from pyrogram import enums
-except ImportError:
-    class _ChatType:
-        PRIVATE = "private"
-        BOT = "bot"
-    class enums:
-        ChatType = _ChatType
+from pyrogram import enums
 
 import test_chat_scope
 import tosint
