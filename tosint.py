@@ -7,6 +7,7 @@ import mimetypes
 import sys
 import hashlib
 import sqlite3
+import unicodedata
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,12 @@ KURIGRAM_SESSION_VERSION = 7
 MEDIA_FILENAME_MAX_BYTES = 255
 DOWNLOADABLE_MEDIA_TYPES = frozenset({
     "photo", "video", "document", "audio", "voice", "video_note",
+})
+BIDI_CONTROL_CHARACTERS = frozenset({
+    "\u061c",
+    "\u200e", "\u200f",
+    "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+    "\u2066", "\u2067", "\u2068", "\u2069",
 })
 
 
@@ -658,12 +665,30 @@ def verify_download_identity(app, auth_mode, expected_bot_id=None):
     return identity
 
 
+def sanitize_media_filename(value):
+    if value is None:
+        return "unknown"
+    without_bidi = "".join(
+        character for character in str(value) if character not in BIDI_CONTROL_CHARACTERS
+    ).strip()
+    normalized = unicodedata.normalize("NFC", without_bidi)
+    safe = "".join(
+        character
+        if character.isalnum()
+        or unicodedata.category(character) == "Mn"
+        or character in ("-", "_", ".")
+        else "_"
+        for character in normalized
+    )
+    return safe or "unknown"
+
+
 def infer_media_extension(message):
     # Prefer original file extension when Telegram provides a file name.
     for attr in ("document", "audio", "video", "animation"):
         media_obj = getattr(message, attr, None)
         if media_obj and getattr(media_obj, "file_name", None):
-            _, ext = os.path.splitext(media_obj.file_name)
+            _, ext = os.path.splitext(sanitize_media_filename(media_obj.file_name))
             if ext:
                 return ext
         if media_obj and getattr(media_obj, "mime_type", None):
@@ -717,7 +742,7 @@ def media_filename_limit(media_dir):
 
 def build_unique_media_target(message, media_dir):
     original_name = infer_media_filename(message)
-    base_name = sanitize_path_segment(original_name)
+    base_name = sanitize_media_filename(original_name)
     stem, ext = os.path.splitext(base_name)
     if not ext:
         ext = infer_media_extension(message) or ""

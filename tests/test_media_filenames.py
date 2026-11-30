@@ -103,6 +103,29 @@ class MediaFilenameTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "too small"):
                 tosint.build_unique_media_target(self.message("a.txt"), directory)
 
+    def test_unicode_combining_marks_and_bidi_controls_in_media_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = tosint.build_unique_media_target(
+                self.message("\u202eقَنَاةُ_cafe\u0301_q\u0301.pdf", 42),
+                directory,
+            )
+            self.assert_fits(target)
+            self.assertEqual(Path(target).name, "42_قَنَاةُ_caf\u00e9_q\u0301.pdf")
+            self.assertNotIn("\u202e", Path(target).name)
+        self.assertEqual(
+            tosint.build_daily_messages_stem(
+                "\u202ecafe\u0301 قَنَاةُ", 456, datetime(2026, 11, 13).date()
+            ),
+            "2026.11.13_messages_cafe__ق_ن_اة",
+        )
+
+    def test_media_target_normalizes_after_removing_a_bidi_control_between_base_and_accent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = tosint.build_unique_media_target(
+                self.message("cafe\u200f\u0301.pdf", 42), directory
+            )
+            self.assertEqual(Path(target).name, "42_caf\u00e9.pdf")
+
 
 if __name__ == "__main__":
     unittest.main()
