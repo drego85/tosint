@@ -103,6 +103,9 @@ class MediaFilenameTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "too small"):
                 tosint.build_unique_media_target(self.message("a.txt"), directory)
 
+    def test_arabic_vocalized_and_bidi_filenames_are_sanitized_cleanly(self):
+        self.assertEqual(tosint.sanitize_path_segment("\u202eقَنَاةُ_الجزيرة.pdf"), "قَنَاةُ_الجزيرة.pdf")
+
 
 if __name__ == "__main__":
     unittest.main()

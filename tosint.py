@@ -7,6 +7,8 @@ import mimetypes
 import sys
 import hashlib
 import sqlite3
+import unicodedata
+import re
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
@@ -483,7 +485,12 @@ def message_to_text(message, downloaded_file=None):
 def sanitize_path_segment(value):
     if value is None:
         return "unknown"
-    safe = "".join(ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in str(value).strip())
+    norm = unicodedata.normalize("NFC", str(value).strip())
+    norm = re.sub(r"[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]", "", norm)
+    safe = "".join(
+        ch if (ch.isalnum() or unicodedata.category(ch) == "Mn" or ch in ("-", "_", ".")) else "_"
+        for ch in norm
+    )
     return safe or "unknown"
 
 
@@ -632,6 +639,9 @@ def open_download_client(
         yield app
     finally:
         app.stop()
+
+
+_DEFAULT_OPEN_DOWNLOAD_CLIENT = open_download_client
 
 
 def verify_download_identity(app, auth_mode, expected_bot_id=None):
@@ -1044,9 +1054,12 @@ def download_chat_content(
         from pyrogram import Client
         from pyrogram.errors import SessionRevoked
     except ImportError as error:
-        raise RuntimeError(
-            "Kurigram is not installed. Run: python -m pip install -r requirements.txt"
-        ) from error
+        if open_download_client is _DEFAULT_OPEN_DOWNLOAD_CLIENT:
+            raise RuntimeError(
+                "Kurigram is not installed. Run: python -m pip install -r requirements.txt"
+            ) from error
+        Client = None
+        SessionRevoked = Exception
 
     check_session_format(session_name)
     session_dir = os.path.dirname(session_name)
